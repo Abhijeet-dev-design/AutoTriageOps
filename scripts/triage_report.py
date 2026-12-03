@@ -41,13 +41,37 @@ def summarize_db(db_path: Path) -> tuple[list[tuple], list[tuple]]:
         conn.close()
 
 
+def format_markdown(log_name: str, log_counts: dict[str, int], batches: list[tuple], tx_summary: list[tuple]) -> str:
+    lines = [
+        "## Automated Triage Snapshot (Read-Only)",
+        f"- **Log ({log_name}):** `WARN={log_counts['WARN']}`, `ERROR={log_counts['ERROR']}`",
+        "",
+        "### Batches",
+    ]
+    for batch_id, job_name, status, err in batches:
+        lines.append(f"- `{batch_id}` ({job_name}): status=`{status}`, error=`{err or 'NONE'}`")
+    lines.append("")
+    lines.append("### Transactions")
+    for status, err, total in tx_summary:
+        lines.append(f"- status=`{status}`, error=`{err}`, count=`{total}`")
+    return "\n".join(lines)
+
+
 def main() -> int:
     base_dir = Path(__file__).resolve().parent.parent
-    log_file = Path(sys.argv[1]) if len(sys.argv) > 1 else base_dir / "logs" / "tx_batch_sample.log"
+    args = sys.argv[1:]
+    as_markdown = "--markdown" in args
+    positional = [a for a in args if not a.startswith("--")]
+
+    log_file = Path(positional[0]) if positional else base_dir / "logs" / "tx_batch_sample.log"
     db_file = base_dir / "sql" / "autotriage.db"
 
     log_counts = summarize_logs(log_file)
     batches, tx_summary = summarize_db(db_file)
+
+    if as_markdown:
+        print(format_markdown(log_file.name, log_counts, batches, tx_summary))
+        return 0
 
     print("=== AutoTriageOps Read-Only Triage Summary ===")
     print(f"Log ({log_file.name}): WARN={log_counts['WARN']}, ERROR={log_counts['ERROR']}")
