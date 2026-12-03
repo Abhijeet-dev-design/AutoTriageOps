@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from scripts.incident_draft import build_incident_draft
 from scripts.triage_report import summarize_logs
 
 
@@ -18,6 +19,22 @@ class TestTriageReport(unittest.TestCase):
             log_file.write_text(sample, encoding="utf-8")
             counts = summarize_logs(log_file)
             self.assertEqual(counts, {"WARN": 1, "ERROR": 2})
+
+    def test_build_incident_draft_includes_runbook_and_guardrails(self) -> None:
+        draft = build_incident_draft(
+            log_name="tx_batch_sample.log",
+            log_counts={"WARN": 1, "ERROR": 2},
+            batches=[("B-501", "EOD_SETTLEMENT", "FAILED", "DB_POOL_EXHAUSTED")],
+            tx_summary=[("FAILED", "DB_POOL_EXHAUSTED", 2)],
+            known_errs=[(
+                "DB_POOL_EXHAUSTED",
+                "Database connection pool exhausted",
+                "runbooks/db_pool_exhausted.md",
+                "Verify active sessions and rollback config first.",
+            )],
+        )
+        self.assertIn("runbooks/db_pool_exhausted.md", draft)
+        self.assertIn("rollback plan", draft.lower())
 
 
 if __name__ == "__main__":
